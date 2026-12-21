@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Admin Dashboard - Expense Tracker</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap.min.css') }}">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-dark shadow-sm mb-4">
+        <div class="container">
+            <span class="navbar-brand fw-bold">🛡️ Expense Tracker - Admin Control</span>
+            <a href="/logout" class="btn btn-outline-light btn-sm">Logout</a>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- कुल आँकड़े (Summary Cards) -->
+        <div class="row g-3 mb-4 text-center">
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm p-4 bg-white">
+                    <small class="text-muted fw-bold">कुल रजिस्टर्ड यूज़र्स (Total Users)</small>
+                    <h2 class="text-primary fw-bold mb-0">{{ users_data|length }}</h2>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm p-4 bg-white">
+                    <small class="text-muted fw-bold">कुल लेनदेन दर्ज (Total Transactions)</small>
+                    <h2 class="text-success fw-bold mb-0">{{ total_tx }}</h2>
+                </div>
+            </div>
+        </div>
+
+        <!-- सभी यूज़र्स की एक्टिविटी लिस्ट -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold">वेबसाइट उपयोग करने वाले Users की लिस्ट</h5>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>User ID</th>
+                            <th>Username</th>
+                            <th>Total Transactions</th>
+                            <th>Total Income</th>
+                            <th>Total Expense</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in users_data %}
+                        <tr>
+                            <td class="fw-bold">{{ u.id }}</td>
+                            <td class="fw-semibold text-primary">{{ u.username }}</td>
+                            <td><span class="badge bg-info text-dark">{{ u.tx_count }} entries</span></td>
+                            <td class="text-success fw-semibold">₹ {{ "%.2f"|format(u.income) }}</td>
+                            <td class="text-danger fw-semibold">₹ {{ "%.2f"|format(u.expense) }}</td>
+                            <td class="text-end">
+                                <a href="/admin/delete_user/{{ u.id }}" class="btn btn-danger btn-sm" onclick="return confirm('क्या आप वाकई इस यूज़र और उसके सारे डेटा को हटाना चाहते हैं?');">Delete User</a>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">अभी तक किसी यूज़र ने रजिस्टर नहीं किया है।</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
