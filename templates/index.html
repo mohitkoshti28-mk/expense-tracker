@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Personal Expense & Budget Tracker</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap.min.css') }}">
+    <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-dark shadow-sm mb-4">
+        <div class="container">
+            <span class="navbar-brand fw-bold">💰 Expense Tracker</span>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-white small me-2">स्वागत है, <strong>{{ session.get('username') }}</strong></span>
+                <a href="/export" class="btn btn-success btn-sm fw-semibold">📥 Excel (CSV)</a>
+                <a href="/logout" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="row g-3 mb-4 text-center">
+            <div class="col-md-4"><div class="card border-0 shadow-sm p-3 bg-white"><small class="text-muted fw-bold">कुल आय (Income)</small><h3 class="text-success fw-bold mb-0">₹ {{ "%.2f"|format(total_income) }}</h3></div></div>
+            <div class="col-md-4"><div class="card border-0 shadow-sm p-3 bg-white"><small class="text-muted fw-bold">कुल खर्च (Expense)</small><h3 class="text-danger fw-bold mb-0">₹ {{ "%.2f"|format(total_expense) }}</h3></div></div>
+            <div class="col-md-4"><div class="card border-0 shadow-sm p-3 bg-white"><small class="text-muted fw-bold">शेष बैलेंस (Balance)</small><h3 class="text-primary fw-bold mb-0">₹ {{ "%.2f"|format(balance) }}</h3></div></div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm p-4">
+                    <h5 class="fw-bold mb-3">नया लेनदेन जोड़ें</h5>
+                    <form method="POST" action="/add">
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">प्रकार (Type)</label>
+                            <select name="t_type" class="form-select" required>
+                                <option value="Expense">खर्च (Expense)</option>
+                                <option value="Income">आय (Income)</option>
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">श्रेणी (Category)</label>
+                            <select name="category" class="form-select" required>
+                                <option value="Food & Dining">Food & Dining</option>
+                                <option value="Travel & Fuel">Travel & Fuel</option>
+                                <option value="Bills & Recharge">Bills & Recharge</option>
+                                <option value="Shopping">Shopping</option>
+                                <option value="Education">Education</option>
+                                <option value="Salary / Pocket Money">Salary / Pocket Money</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">राशि (Amount ₹)</label><input type="number" step="0.01" name="amount" class="form-control" placeholder="जैसे: 250" required></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">तारीख (Date)</label><input type="date" name="t_date" class="form-control" value="{{ today }}" required></div>
+                        <div class="mb-3"><label class="form-label small fw-semibold">विवरण (Note)</label><input type="text" name="note" class="form-control" placeholder="जैसे: लंच या बस टिकट"></div>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold">Add Transaction</button>
+                    </form>
+                </div>
+
+                <div class="card border-0 shadow-sm p-4 mt-4">
+                    <h6 class="fw-bold text-center mb-3">खर्च का विश्लेषण (Expense Chart)</h6>
+                    {% if cat_values %}<canvas id="expenseChart"></canvas>{% else %}<p class="text-muted small text-center mb-0">चार्ट देखने के लिए एक खर्च जोड़ें।</p>{% endif %}
+                </div>
+            </div>
+
+            <div class="col-lg-8">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white py-3"><h5 class="mb-0 fw-bold">आपका लेनदेन इतिहास (History)</h5></div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>Date</th><th>Category</th><th>Note</th><th>Amount</th><th class="text-end">Action</th></tr>
+                            </thead>
+                            <tbody>
+                                {% for t in transactions %}
+                                <tr>
+                                    <td class="small">{{ t[2] }}</td>
+                                    <td><span class="badge bg-secondary">{{ t[4] }}</span></td>
+                                    <td class="small text-muted">{{ t[6] or '-' }}</td>
+                                    <td class="fw-bold {{ 'text-success' if t[3] == 'Income' else 'text-danger' }}">{{ '+' if t[3] == 'Income' else '-' }} ₹{{ "%.2f"|format(t[5]) }}</td>
+                                    <td class="text-end"><a href="/delete/{{ t[0] }}" class="btn btn-outline-danger btn-sm">Delete</a></td>
+                                </tr>
+                                {% else %}
+                                <tr><td colspan="5" class="text-center py-4 text-muted">अभी कोई लेनदेन दर्ज नहीं है।</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const labels = JSON.parse('{{ cat_labels | tojson | safe }}');
+        const dataValues = JSON.parse('{{ cat_values | tojson | safe }}');
+        if (labels.length > 0) {
+            new Chart(document.getElementById('expenseChart'), {
+                type: 'doughnut',
+                data: { labels: labels, datasets: [{ data: dataValues, backgroundColor: ['#0d6efd', '#dc3545', '#ffc107', '#198754', '#0dcaf0', '#6f42c1', '#fd7e14'] }] }
+            });
+        }
+    </script>
+</body>
+</html>
