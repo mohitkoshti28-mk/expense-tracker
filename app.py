@@ -16,6 +16,10 @@ app = Flask(__name__,
 app.secret_key = os.environ.get('SECRET_KEY', 'expense_tracker_secret_key_2026')
 DATABASE_URL = os.environ.get('DATABASE_URL')
 
+# Admin लॉगिन विवरण
+ADMIN_USER = "admin"
+ADMIN_PASS = os.environ.get('ADMIN_PASS', 'Mohit282510')
+
 def get_db():
     if DATABASE_URL:
         return psycopg2.connect(DATABASE_URL)
@@ -67,41 +71,53 @@ def init_db():
 
 init_db()
 
-# नया अकाउंट बनाना (Signup)
+# नया यूज़र रजिस्ट्रेशन (Signup)
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     error = None
     if request.method == 'POST':
         username = request.form['username'].strip()
         password = request.form['password'].strip()
-        hashed_pw = generate_password_hash(password)
-        conn = get_db()
-        cursor = conn.cursor()
-        p = '%s' if DATABASE_URL else '?'
-        try:
-            cursor.execute(f"INSERT INTO users (username, password) VALUES ({p}, {p})", (username, hashed_pw))
-            conn.commit()
-            conn.close()
-            return redirect('/login')
-        except Exception:
-            conn.rollback()
-            conn.close()
-            error = "यह यूज़रनेम पहले से मौजूद है, कृपया दूसरा चुनें!"
+        if username.lower() == ADMIN_USER:
+            error = "यह यूज़रनेम आरक्षित है, कृपया दूसरा चुनें।"
+        else:
+            hashed_pw = generate_password_hash(password)
+            conn = get_db()
+            cursor = conn.cursor()
+            p = '%s' if DATABASE_URL else '?'
+            try:
+                cursor.execute(f"INSERT INTO users (username, password) VALUES ({p}, {p})", (username, hashed_pw))
+                conn.commit()
+                conn.close()
+                return redirect('/login')
+            except Exception:
+                conn.rollback()
+                conn.close()
+                error = "यह यूज़रनेम पहले से मौजूद है!"
     return render_template('register.html', error=error)
 
-# लॉगिन पेज (Login)
+# एक ही Login पेज जो Admin और User दोनों को पहचानेगा
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     error = None
     if request.method == 'POST':
         username = request.form['username'].strip()
         password = request.form['password'].strip()
+        
+        # 1. पहले चेक करें कि क्या यह Admin है
+        if username.lower() == ADMIN_USER and password == ADMIN_PASS:
+            session['is_admin'] = True
+            session['username'] = 'Admin'
+            return redirect('/admin')
+            
+        # 2. अन्यथा सामान्य User चेक करें
         conn = get_db()
         cursor = conn.cursor()
         p = '%s' if DATABASE_URL else '?'
         cursor.execute(f"SELECT id, password FROM users WHERE username = {p}", (username,))
         user = cursor.fetchone()
         conn.close()
+        
         if user and check_password_hash(user[1], password):
             session['user_id'] = user[0]
             session['username'] = username
@@ -115,9 +131,57 @@ def logout():
     session.clear()
     return redirect('/login')
 
-# मुख्य डैशबोर्ड (केवल वर्तमान यूज़र का डेटा दिखेगा)
+# नया Admin Dashboard पेज (सभी यूज़र्स और उनकी एक्टिविटी देखने के लिए)
+@app.route('/admin')
+def admin_dashboard():
+    if not session.get('is_admin'):
+        return redirect('/login')
+        
+    conn = get_db()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, username FROM users ORDER BY id DESC")
+    users = cursor.fetchall()
+    
+    cursor.execute("SELECT user_id, t_type, amount FROM transactions")
+    all_tx = cursor.fetchall()
+    conn.close()
+    
+    users_data = []
+    for u in users:
+        uid, uname = u[0], u[1]
+        u_tx = [t for t in all_tx if t[0] == uid]
+        income = sum(t[2] for t in u_tx if t[1] == 'Income')
+        expense = sum(t[2] for t in u_tx if t[1] == 'Expense')
+        users_data.append({
+            "id": uid,
+            "username": uname,
+            "tx_count": len(u_tx),
+            "income": income,
+            "expense": expense
+        })
+        
+    return render_template('admin.html', users_data=users_data, total_tx=len(all_tx))
+
+# Admin द्वारा किसी User को हटाने के लिए
+@app.route('/admin/delete_user/<int:uid>')
+def delete_user(uid):
+    if not session.get('is_admin'):
+        return redirect('/login')
+        
+    conn = get_db()
+    cursor = conn.cursor()
+    p = '%s' if DATABASE_URL else '?'
+    cursor.execute(f"DELETE FROM transactions WHERE user_id = {p}", (uid,))
+    cursor.execute(f"DELETE FROM users WHERE id = {p}", (uid,))
+    conn.commit()
+    conn.close()
+    return redirect('/admin')
+
+# सामान्य User का मुख्य डैशबोर्ड
 @app.route('/')
 def home():
+    if session.get('is_admin'):
+        return redirect('/admin')
     if 'user_id' not in session:
         return redirect('/login')
 
@@ -129,7 +193,6 @@ def home():
     rows = cursor.fetchall()
     conn.close()
 
-    # कॉलम इंडेक्स: 0=id, 1=user_id, 2=t_date, 3=t_type, 4=category, 5=amount, 6=note
     total_income = sum(r[5] for r in rows if r[3] == 'Income')
     total_expense = sum(r[5] for r in rows if r[3] == 'Expense')
     balance = total_income - total_expense
@@ -201,3 +264,4 @@ def export_csv():
 
 if __name__ == '__main__':
     app.run(debug=True)
+
